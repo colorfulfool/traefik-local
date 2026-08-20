@@ -1,0 +1,48 @@
+services:
+  app:
+    build: .
+    container_name: myapp # Serve as http://myapp.localhost
+    environment:
+      # Example secrets — prefer compose `secrets` (below) over build args.
+      PORT: 3000
+    ports:
+      - "3000:3000" # Optional, for direct access while debugging. Remove for Traefik-only access.
+    volumes:
+      - .:/app # Mount source live so edits take effect without rebuild
+      - /app/node_modules # Keep deps in the image, out of the bind mount
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.myapp.loadbalancer.server.port=3000"
+      - "lazyloader=true"
+      - "lazyloader.hosts=myapp.localhost"
+      - "lazyloader.stopdelay=5m"
+    networks:
+      - webproxy
+
+  worker: # Example second service; hostname http://worker.localhost
+    image: node:22-alpine
+    container_name: myapp-worker
+    volumes:
+      - .:/app
+    working_dir: /app
+    command: ["node", "worker.js"]
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.myapp-worker.loadbalancer.server.port=3000"
+      - "lazyloader=true"
+      - "lazyloader.hosts=myapp-worker.localhost"
+      - "lazyloader.stopdelay=5m"
+    networks:
+      - webproxy
+
+# Shared Traefik network, created once by the traefik-local stack — do not
+# recreate here; mark external and join it.
+networks:
+  webproxy:
+    external: true
+
+# Secrets passed inline from the shell environment (aio: no .env file needed).
+# Referenced from the Dockerfile as /run/secrets/<name>.
+# secrets:
+#   npm_token:
+#     environment: NPM_TOKEN

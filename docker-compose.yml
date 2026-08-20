@@ -1,0 +1,38 @@
+services:
+  traefik:
+    image: "traefik:v3.6"
+    container_name: "traefik"
+    restart: always
+    command:
+      - "--api.insecure=true" # Enables dashboard at http://localhost:8080
+      - "--providers.docker=true"
+      - "--providers.docker.exposedByDefault=false"
+      - "--providers.docker.defaultRule=Host(`{{.ContainerName}}.localhost`)" # Uses actual container name, not compose service+project
+      - "--entrypoints.web.address=:80"
+    ports:
+      - "80:80"
+      - "8080:8080"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - webproxy
+
+  lazyloader:
+    image: "ghcr.io/zix99/traefik-lazyload:1"
+    container_name: "traefik-lazyload"
+    restart: always
+    platform: linux/amd64
+    environment:
+      - TLL_STATUSHOST=lazyloader.localhost
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.routers.lazyload.priority=-100" # Lowest priority: catches traffic only if the main app container is stopped
+      - "traefik.http.routers.lazyload.rule=HostRegexp(`^[a-z0-9_.-]+\\.localhost$`)" # v3 syntax; dots allowed for nested hosts
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    networks:
+      - webproxy
+
+networks:
+  webproxy:
+    external: true
