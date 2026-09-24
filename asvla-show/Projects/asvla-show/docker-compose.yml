@@ -1,0 +1,21 @@
+services:
+  app:
+    build: .
+    container_name: asvla-show # https://asvla-show.localhost
+    env_file:
+      - .env.local
+    volumes:
+      - .:/app # Mount source live so edits take effect without rebuild
+      - /app/node_modules
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.asvla-show.loadbalancer.server.port=3000"
+      - "lazyloader=true"
+      - "lazyloader.hosts=asvla-show.localhost" # Maps the hostname so lazyload can wake the container
+      - "lazyloader.stopdelay=5m"
+    networks:
+      - webproxy
+
+networks:
+  webproxy:
+    external: true

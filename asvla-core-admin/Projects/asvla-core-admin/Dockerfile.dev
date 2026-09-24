@@ -1,0 +1,21 @@
+FROM node:24-slim
+
+# `pnpm run dev` runs the Express host (server.js) with Vite in middleware mode, so the
+# container needs the full dev dependency tree — this is deliberately not the multi-stage
+# production build in ./Dockerfile.
+WORKDIR /app
+
+ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
+RUN corepack enable
+
+# .npmrc reads the @asvla registry token from ${NPM_TOKEN}, so the secret only has to be
+# present in the environment — no credentials are written into a layer.
+COPY package.json pnpm-lock.yaml .npmrc ./
+RUN --mount=type=secret,id=npm_token \
+    NPM_TOKEN=$(cat /run/secrets/npm_token) \
+    pnpm install --frozen-lockfile
+
+COPY . .
+
+EXPOSE 3000
+CMD ["pnpm", "run", "dev"]

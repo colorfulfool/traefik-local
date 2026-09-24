@@ -1,0 +1,13 @@
+.git/
+.gitignore
+node_modules/
+.pnpm-store/
+build/
+public/build/
+app/styles/tailwind.css
+.react-router/
+.cache/
+.env
+.env.*
+.DS_Store
+*.log

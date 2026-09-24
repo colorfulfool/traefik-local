@@ -1,0 +1,52 @@
+services:
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile.dev
+      secrets:
+        - npm_token
+    container_name: asvla-core-admin # https://asvla-core-admin.localhost
+    # Reinstall on start so the named node_modules volume tracks pnpm-lock.yaml changes
+    # (branch switches, dependency bumps) without a rebuild. typegen has to finish before
+    # `dev` starts: the Tailwind watcher crashes on a missing .react-router/types tree.
+    command: ["sh", "-c", "pnpm install --frozen-lockfile && pnpm exec react-router typegen && pnpm run dev"]
+    env_file:
+      - .env.docker
+    environment:
+      NPM_TOKEN: ${NPM_TOKEN}
+      NODE_ENV: development
+      PORT: 3000
+      CI: "true" # pnpm refuses to rebuild node_modules non-interactively without this
+      # Without this pnpm picks a store next to the project — i.e. inside the bind mount,
+      # dumping ~2GB into the host checkout.
+      NPM_CONFIG_STORE_DIR: /pnpm-store
+    volumes:
+      - .:/app # Mount source live so edits take effect without rebuild
+      # /app is a virtiofs bind mount, far slower than the VM's own filesystem for the
+      # stat/read/write storms a dev server generates. Keep the hot, machine-generated
+      # trees on named volumes so they never cross it. Named (not anonymous) so they
+      # survive `compose up --force-recreate`.
+      - app-node-modules:/app/node_modules # also holds Vite's .vite dep-optimizer cache
+      - app-react-router:/app/.react-router # generated route types; keep the host's copy out of it
+      - pnpm-store:/pnpm-store # so a rebuild of node_modules refetches nothing
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.asvla-core-admin.loadbalancer.server.port=3000"
+      - "lazyloader=true"
+      - "lazyloader.hosts=asvla-core-admin.localhost" # Maps the hostname so lazyload can wake the container
+      - "lazyloader.stopdelay=20m"
+    networks:
+      - webproxy
+
+secrets:
+  npm_token:
+    environment: NPM_TOKEN
+
+volumes:
+  app-node-modules:
+  app-react-router:
+  pnpm-store:
+
+networks:
+  webproxy:
+    external: true

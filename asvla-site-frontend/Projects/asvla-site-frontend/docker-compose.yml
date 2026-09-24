@@ -1,0 +1,70 @@
+services:
+  app:
+    build:
+      context: .
+      secrets:
+        - npm_token
+    container_name: asvla-site-frontend # https://asvla-site-frontend.localhost
+    command: ["bin/tools/dev/restart-on-branch-change.sh", "sh", "-c", "find .next -maxdepth 1 -mindepth 1 ! -name cache ! -name dev -exec rm -rf {} + 2>/dev/null || true; bun run dev"]
+    env_file:
+      - .env
+    environment:
+      NPM_TOKEN: ${NPM_TOKEN}
+    volumes:
+      - .:/app # Mount source live so edits take effect without rebuild
+      # Everything under /app is a virtiofs bind mount, which is ~10x slower than
+      # the VM's ext4 for the stat/read/write storms a dev server generates. Keep
+      # the hot, machine-generated trees on named volumes so they never cross it:
+      # measured 0.86s vs 0.22s to write 2000 small files. Named (not anonymous)
+      # so the caches survive `compose up --force-recreate`.
+      - app-node-modules:/app/node_modules
+      - app-next:/app/.next # Turbopack's dev + persistent cache (~2.3G, 1.5G of it .next/cache)
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.asvla-site-frontend.loadbalancer.server.port=3000"
+      - "lazyloader=true"
+      - "lazyloader.hosts=asvla-site-frontend.localhost" # Maps the hostname so lazyload can wake the container
+      - "lazyloader.stopdelay=20m"
+    networks:
+      - webproxy
+
+  storybook:
+    build:
+      context: .
+      secrets:
+        - npm_token
+    container_name: storybook.asvla-site-frontend # https://storybook.asvla-site-frontend.localhost
+    command: ["bin/tools/dev/restart-on-branch-change.sh", "bun", "run", "storybook", "--", "--host", "0.0.0.0"]
+    env_file:
+      - .env
+    environment:
+      NPM_TOKEN: ${NPM_TOKEN}
+    volumes:
+      - .:/app # Mount source live so edits take effect without rebuild
+      # Same reasoning as `app`. Storybook runs the webpack builder with
+      # `fsCache: true` (.storybook/main.mjs), which caches into
+      # node_modules/.cache/{storybook,webpack} — ~2.6G. Its own volume, not
+      # shared with `app`: both services run `bun install` on start, so a shared
+      # node_modules would race.
+      - storybook-node-modules:/app/node_modules
+    labels:
+      - "traefik.enable=true"
+      - "traefik.http.services.storybook.loadbalancer.server.port=6006"
+      - "lazyloader=true"
+      - "lazyloader.hosts=storybook.asvla-site-frontend.localhost" # Maps the hostname so lazyload can wake the container
+      - "lazyloader.stopdelay=20m"
+    networks:
+      - webproxy
+
+secrets:
+  npm_token:
+    environment: NPM_TOKEN
+
+volumes:
+  app-node-modules:
+  app-next:
+  storybook-node-modules:
+
+networks:
+  webproxy:
+    external: true
